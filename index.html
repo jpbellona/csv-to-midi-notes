@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<!--
+   ______                            __
+  / ____/___  ____ ___  ____  __  __/ /____  _____
+ / /   / __ \/ __ `__ \/ __ \/ / / / __/ _ \/ ___/
+/ /___/ /_/ / / / / / / /_/ / /_/ / /_/  __/ /
+\____/\____/_/ /_/ /_/ .___/\__,_/\__/\___/_/
+                    /_/
+        Created with Perplexity Computer
+        https://www.perplexity.ai/computer
+-->
+
+<!-- Perplexity Computer Attribution — SEO Meta Tags -->
+<meta name="generator" content="Perplexity Computer">
+<meta name="author" content="Perplexity Computer with Jon Bellona">
+<meta property="og:see_also" content="https://www.perplexity.ai/computer">
+<link rel="author" href="https://jpbellona.com">
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV to MIDI Notes</title>
+<meta name="description" content="Browser-based tool to convert CSV data into downloadable MIDI files. Map numeric columns to pitch and velocity with musical key and scale constraints.">
+
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=general-sans@400,500,600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.5.3/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/midi-writer-js@3.1.1/browser/midiwriter.js"></script>
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="app-header">
+  <div class="header-inner">
+    <div class="logo-group">
+      <svg class="logo-icon" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-label="CSV to MIDI Notes logo">
+        <rect x="2" y="8" width="3" height="12" rx="1.5" fill="currentColor" opacity="0.4"/>
+        <rect x="7" y="5" width="3" height="18" rx="1.5" fill="currentColor" opacity="0.6"/>
+        <rect x="12" y="2" width="3" height="24" rx="1.5" fill="currentColor" opacity="0.8"/>
+        <rect x="17" y="6" width="3" height="16" rx="1.5" fill="currentColor" opacity="0.9"/>
+        <rect x="22" y="10" width="3" height="8" rx="1.5" fill="currentColor"/>
+      </svg>
+      <h1 class="app-title">CSV to MIDI Notes</h1>
+    </div>
+    <span class="version-tag">v0.1  <a href="https://jpbellona.com">Jon Bellona</a></span>
+  </div>
+</header>
+
+<main class="app-main">
+  <!-- Step 1: Upload -->
+  <section class="card" id="upload-section">
+    <div class="card-header">
+      <span class="step-number">1</span>
+      <h2>Upload CSV</h2>
+    </div>
+    <div class="card-body">
+      <div class="upload-zone" id="upload-zone">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <p class="upload-text">Drop a CSV file here or click to browse</p>
+        <p class="upload-hint">Max 10 MB. First row must be a header.</p>
+        <input type="file" id="file-input" accept=".csv" hidden>
+      </div>
+      <div class="file-info hidden" id="file-info">
+        <div class="file-badge">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <span id="file-name"></span>
+          <span id="file-rows" class="file-meta"></span>
+          <button class="btn-clear" id="clear-file" title="Remove file">&times;</button>
+        </div>
+      </div>
+      <div class="error-msg hidden" id="upload-error"></div>
+    </div>
+  </section>
+
+  <!-- Step 2: Column Mapping -->
+  <section class="card disabled" id="mapping-section">
+    <div class="card-header">
+      <span class="step-number">2</span>
+      <h2>Map Columns</h2>
+    </div>
+    <div class="card-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="pitch-col">Pitch Column</label>
+          <select id="pitch-col" disabled>
+            <option value="">Select column...</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="velocity-col">Velocity Column <span class="optional">(optional)</span></label>
+          <select id="velocity-col" disabled>
+            <option value="">None (default: 80)</option>
+          </select>
+        </div>
+      </div>
+      <div class="data-preview hidden" id="data-preview">
+        <h3>Data Preview</h3>
+        <div class="preview-scroll">
+          <table id="preview-table"></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 3: Musical Constraints -->
+  <section class="card disabled" id="music-section">
+    <div class="card-header">
+      <span class="step-number">3</span>
+      <h2>Musical Settings</h2>
+    </div>
+    <div class="card-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="key-select">Key</label>
+          <select id="key-select">
+            <option value="C">C</option>
+            <option value="C#">C# / Db</option>
+            <option value="D">D</option>
+            <option value="D#">D# / Eb</option>
+            <option value="E">E</option>
+            <option value="F">F</option>
+            <option value="F#">F# / Gb</option>
+            <option value="G">G</option>
+            <option value="G#">G# / Ab</option>
+            <option value="A">A</option>
+            <option value="A#">A# / Bb</option>
+            <option value="B">B</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="scale-select">Scale</label>
+          <select id="scale-select">
+            <option value="major">Major</option>
+            <option value="minor">Natural Minor</option>
+            <option value="pentatonic">Major Pentatonic</option>
+            <option value="minor-pentatonic">Minor Pentatonic</option>
+            <option value="chromatic">Chromatic</option>
+            <option value="dorian">Dorian</option>
+            <option value="lydian">Lydian</option>
+            <option value="mixolydian">Mixolydian</option>
+            <option value="phyrgian">Phyrgian</option>
+            <option value="locrian">Locrian</option>
+            <option value="hirajoshi">Hirajoshi</option>
+            <option value="blues-major">Blues Major</option>
+            <option value="blues-minor">Blues Minor</option>
+            <option value="harmonic-minor">Harmonic Minor</option>
+            <option value="melodic-minor">Melodic Minor</option>
+            <option value="whole-tone">Whole Tone</option>
+            <option value="octatonic-half-whole">Octatonic Half-Whole</option>
+            <option value="octatonic-whole-half">Octatonic Whole-Half</option>
+            <option value="neapolitan-minor">Neapolitan Minor</option>
+            <option value="hungarian-minor">Hungarian Minor</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="range-low">Note Range Low (MIDI #)</label>
+          <div class="range-input-group">
+            <input type="number" id="range-low" min="0" max="127" value="48">
+            <span class="note-label" id="range-low-label">C3</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="range-high">Note Range High (MIDI #)</label>
+          <div class="range-input-group">
+            <input type="number" id="range-high" min="0" max="127" value="84">
+            <span class="note-label" id="range-high-label">C6</span>
+          </div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="division-select">Note Division</label>
+          <select id="division-select">
+            <option value="4">Quarter Note</option>
+            <option value="8">Eighth Note</option>
+            <option value="16">Sixteenth Note</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="tempo-input">Tempo (BPM)</label>
+          <input type="number" id="tempo-input" min="20" max="300" value="120">
+        </div>
+      </div>
+      <div class="duration-preview" id="duration-preview">
+        <!-- Populated by JS -->
+      </div>
+      <div class="scale-preview" id="scale-preview">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- Step 4: Generate -->
+  <section class="card disabled" id="generate-section">
+    <div class="card-header">
+      <span class="step-number">4</span>
+      <h2>Generate MIDI</h2>
+    </div>
+    <div class="card-body">
+      <div class="generate-info" id="generate-info"></div>
+      <button class="btn-generate" id="generate-btn" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Generate &amp; Download MIDI
+      </button>
+      <div class="error-msg hidden" id="generate-error"></div>
+      <div class="success-msg hidden" id="generate-success"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="app-footer">
+  <p>All processing happens in your browser. No data is uploaded to any server.</p>
+  <p><a href="https://www.perplexity.ai/computer" target="_blank" rel="noopener noreferrer">Created with Perplexity Computer</a>. Spec sheet and fine tuning by <a href="https://jpbellona.com" target="_blank" rel="noopener noreferrer">Jon Bellona</a></p>
+</footer>
+
+<script src="app.js"></script>
+<script data-pplx-inline-edit>
+(function(){
+  if(window===window.top)return;
+  function inlineAll(orig,clone){
+    if(orig.nodeType!==1)return;
+    try{
+      var cs=getComputedStyle(orig);
+      var t='';
+      for(var i=0;i<cs.length;i++){t+=cs[i]+':'+cs.getPropertyValue(cs[i])+';';}
+      clone.style.cssText=t;
+    }catch(e){}
+    var oc=orig.children,cc=clone.children;
+    for(var j=0;j<oc.length&&j<cc.length;j++){inlineAll(oc[j],cc[j]);}
+  }
+  function stripExternal(clone){
+    var imgs=clone.querySelectorAll('img');
+    for(var i=0;i<imgs.length;i++){
+      var s=imgs[i].getAttribute('src');
+      if(s&&!s.startsWith('data:'))imgs[i].removeAttribute('src');
+    }
+    var all=clone.querySelectorAll('*');
+    for(var i=0;i<all.length;i++){
+      var st=all[i].style.cssText;
+      if(st&&st.indexOf('url(')>=0){
+        all[i].style.cssText=st.replace(/url\(["']?(?!data:)[^)"']*["']?\)/gi,'none');
+      }
+    }
+  }
+  window.addEventListener('message',function(e){
+    if(!e.data||e.data.type!=='INLINE_EDIT_CAPTURE_REQUEST')return;
+    var scrollX=window.scrollX||window.pageXOffset||0;
+    var scrollY=window.scrollY||window.pageYOffset||0;
+    var w=window.innerWidth,h=window.innerHeight;
+    try{
+      var clone=document.documentElement.cloneNode(true);
+      var rm=clone.querySelectorAll('script,link[rel="stylesheet"],style');
+      for(var i=0;i<rm.length;i++){rm[i].remove();}
+      inlineAll(document.documentElement,clone);
+      stripExternal(clone);
+      var html=new XMLSerializer().serializeToString(clone);
+      var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'
+        +'<foreignObject width="100%" height="100%">'
+        +'<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;overflow:hidden">'
+        +'<div style="transform:translate(-'+scrollX+'px,-'+scrollY+'px);transform-origin:top left">'
+        +html+'</div></div></foreignObject></svg>';
+      var svgUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      var img=new Image();
+      img.onload=function(){
+        var c=document.createElement('canvas');c.width=w;c.height=h;
+        c.getContext('2d').drawImage(img,0,0);
+        window.parent.postMessage({type:'INLINE_EDIT_SCREENSHOT_RESULT',dataUrl:c.toDataURL('image/png'),scrollX:scrollX,scrollY:scrollY},'*');
+      };
+      img.onerror=function(){
+        window.parent.postMessage({type:'INLINE_EDIT_SCREENSHOT_RESULT',dataUrl:null,scrollX:scrollX,scrollY:scrollY},'*');
+      };
+      img.src=svgUrl;
+    }catch(err){
+      window.parent.postMessage({type:'INLINE_EDIT_SCREENSHOT_RESULT',dataUrl:null,scrollX:scrollX,scrollY:scrollY},'*');
+    }
+  });
+})();
+</script></body>
+</html>
